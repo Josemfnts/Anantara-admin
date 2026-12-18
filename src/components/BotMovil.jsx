@@ -44,6 +44,7 @@ import { esVarias, accionesDe, finalActionDe, reemplazarAccion, hayDestructivaMa
 import { sugeridosChat, anadirAlBorrador } from '../lib/modoNavidad.js'
 import { useModoNavidad } from '../lib/useModoNavidad.js'
 import { ActionEditorModal } from './ActionEditorModal.jsx'
+import { CuerpoMensaje } from './MensajeExtra.jsx'
 import { conversationPayloadFor } from '../lib/newConversation.js'
 import { normBusqueda } from '../lib/busqueda.js'
 import { featuresBot } from '../lib/featuresBot.js'
@@ -1241,7 +1242,7 @@ export function BotMovil({ sb, botFetch }) {
                   padding: '8px 10px', boxShadow: '0 1px 1px rgba(0,0,0,0.1)',
                 }}>
                   <div style={{ fontSize: 15, lineHeight: 1.35, color: '#111b21', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-                    {m.text}
+                    <CuerpoMensaje sb={sb} m={m} />
                   </div>
                   <div style={{ fontSize: 11, color: '#667781', textAlign: 'right', marginTop: 4 }}>
                     {fClock(m.created_at)}

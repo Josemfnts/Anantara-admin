@@ -26,6 +26,7 @@ import { ProposalCalendar } from './components/ProposalCalendar.jsx'
 import { EscaladaPage } from './components/EscaladaPage.jsx'
 import { BellezaPage } from './components/BellezaPage.jsx'
 import { etiquetaSeccion } from './lib/clases.js'
+import { CuerpoMensaje } from './components/MensajeExtra.jsx'
 
 const sb = createClient(
   import.meta.env.VITE_SUPABASE_URL,
@@ -5628,7 +5629,7 @@ function BotCoach() {
                         <div style={{
                           padding:'8px 12px',borderRadius:12,fontSize:13,whiteSpace:'pre-wrap',wordBreak:'break-word',
                           background: out?'var(--green)':'#fff', color: out?'#fff':'var(--body)',
-                          border: out?'none':'1px solid var(--border)'}}>{m.text}</div>
+                          border: out?'none':'1px solid var(--border)'}}><CuerpoMensaje sb={sb} m={m}/></div>
                         <div style={{fontSize:10,color:'var(--text-muted)',marginTop:2,textAlign: out?'right':'left'}}>
                           {fClock(m.created_at)}{who?` · ${who}`:''}
                         </div>
