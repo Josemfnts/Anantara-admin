@@ -6,7 +6,8 @@ import { ActionEditorModal } from './components/ActionEditorModal.jsx'
 import { fClock, fClockDT, fDayLabel, madridDay } from './lib/datetime.js'
 import { moveItem } from './lib/listOrder.js'
 import { preferredMinutesOf, preferredHoursLabel, minutesToLabel, huecoMatchesPreferred } from './lib/prefHours.js'
-import { quickRepliesFor } from './lib/quickReplies.js'
+import { sugeridosChat, anadirAlBorrador, CLAVE_NAVIDAD, leerModoNavidad } from './lib/modoNavidad.js'
+import { useModoNavidad } from './lib/useModoNavidad.js'
 import { buildFollowupMessage, weekText, buildNextAppointmentReminder } from './lib/followupMessage.js'
 import { importeCita, buildNoShowMessage } from './lib/noShow.js'
 import { parseCompanions, textoAcompanantes as textoAcompanantesPreview } from './lib/companions.js'
@@ -2327,7 +2328,7 @@ function Horarios(){
   const[citaSinRecNueva,setCitaSinRecNueva]=useState('')
   const[manualAbierto,setManualAbierto]=useState(()=>{try{return localStorage.getItem('envio_manual_abierto')==='1'}catch{return false}})
   const plegarManual=()=>setManualAbierto(v=>{const n=!v;try{localStorage.setItem('envio_manual_abierto',n?'1':'0')}catch{/* sin storage */}return n})
-  // Reseñas (sql/0034): 5 min antes de que acabe la cita, una vez por paciente.
+  // Reseñas (sql/0034): 10 min antes de que empiece la cita, una vez por paciente.
   const[resenasOn,setResenasOn]=useState(false)
   const[resenaMsg,setResenaMsg]=useState('')
   const[resenaBusy,setResenaBusy]=useState(false)
@@ -2351,6 +2352,10 @@ function Horarios(){
   const[vacMode,setVacMode]=useState(false)
   const[vacMsg,setVacMsg]=useState(VACATION_DEFAULT)
   const[vacBusy,setVacBusy]=useState(false)
+  // Modo Navidad (18/12/2026): solo panel. app_config.modo_navidad = {activo, mensaje}.
+  const[navOn,setNavOn]=useState(false)
+  const[navMsg,setNavMsg]=useState('')
+  const[navBusy,setNavBusy]=useState(false)
   // Mensaje de bienvenida (encargo 5.1): a diferencia de vacaciones, NO tiene
   // texto por defecto — vacío es un valor válido que significa "no mandar nada"
   // (el aviso a Marta se manda igual). bot_config.welcome_message, fila única id=1.
@@ -2370,6 +2375,8 @@ function Horarios(){
     // se pierda por tratar '' como falsy.
     sb.from('app_config').select('value').eq('key','d1_info_primera_cita').maybeSingle()
       .then(({data})=>{ setD1Info(data?.value ?? '') })
+    sb.from('app_config').select('value').eq('key',CLAVE_NAVIDAD).maybeSingle()
+      .then(({data})=>{const n=leerModoNavidad(data?.value);setNavOn(n.activo);setNavMsg(n.mensaje)})
     sb.from('bot_config').select('vacation_mode,vacation_message,welcome_message,resenas_activas,resena_mensaje').eq('id',1).maybeSingle()
       .then(({data})=>{
         if(!data)return
@@ -2395,6 +2402,16 @@ function Horarios(){
     setVacMode(newVal)
     try{await botFetch('/training-mode-refresh',{method:'POST'})}catch{/* el bot refresca por TTL igualmente */}
     setToast({msg:newVal?'🏖 Modo vacaciones ACTIVADO — el bot responderá el mensaje de vacaciones':'Modo vacaciones desactivado',type:'ok'})
+  }
+  const guardarNavidad=async(activo,mensaje,msgOk)=>{
+    if(navBusy)return
+    if(activo&&!mensaje.trim()){setToast({msg:'Escribe antes el mensaje de Navidad',type:'error'});return}
+    setNavBusy(true)
+    const{error}=await conReintento(()=>sb.from('app_config').upsert({key:CLAVE_NAVIDAD,value:JSON.stringify({activo,mensaje:mensaje.trim()})},{onConflict:'key'}))
+    setNavBusy(false)
+    if(error){setToast({msg:esFalloDeRed(error)?'Sin conexión: no se ha guardado. Revisa el wifi y vuelve a darle.':'Error: '+error.message,type:'error'});return}
+    setNavOn(activo);setNavMsg(mensaje.trim())
+    setToast({msg:msgOk,type:'ok'})
   }
   const saveVacMsg=async()=>{
     setVacBusy(true)
@@ -2728,17 +2745,34 @@ function Horarios(){
 
       <div style={{flexBasis:'100%',marginTop:4,paddingTop:12,borderTop:'1px solid var(--border)'}}>
         <div style={{display:'flex',alignItems:'center',gap:12,flexWrap:'wrap',marginBottom:6}}>
-          <span style={{fontWeight:700,fontSize:13}}>⭐ Pedir reseña al acabar la cita</span>
+          <span style={{fontWeight:700,fontSize:13}}>⭐ Pedir reseña antes de la cita</span>
           <Toggle on={resenasOn} onChange={toggleResenas}/>
           {resenasOn&&<span style={{fontSize:12,fontWeight:700,color:'var(--sage)'}}>ACTIVO</span>}
         </div>
         <div style={{fontSize:11,color:'var(--text-muted)',marginBottom:6}}>
-          5 minutos antes de que acabe la cita (cita a la 13:00 de una hora → 13:55) le llega este mensaje. Una sola vez por paciente.
+          10 minutos antes de que empiece la cita (cita a las 13:00 → 12:50), en la sala de espera, le llega este mensaje. Una sola vez por paciente.
         </div>
         <textarea className="notes-area" rows={3} value={resenaMsg} onChange={e=>setResenaMsg(e.target.value)} style={{width:'100%'}}
           placeholder="Ej: ¡Gracias por venir! Si te ha gustado, nos ayuda mucho una reseña: https://g.page/r/…"/>
         <div style={{display:'flex',gap:8,marginTop:6,alignItems:'center',flexWrap:'wrap'}}>
           <Btn variant="ghost" onClick={saveResenaMsg} disabled={resenaBusy}>{resenaBusy?'Guardando…':'Guardar mensaje'}</Btn>
+        </div>
+      </div>
+    </div>
+
+    {/* Modo Navidad: su mensaje sale como sugerido en el chat (se añade detrás del borrador). El bot no lo usa. */}
+    <div className="card" style={{padding:'14px 16px',marginBottom:16,border:navOn?'1.5px solid #b91c1c':undefined,background:navOn?'#fef2f2':undefined}}>
+      <div style={{display:'flex',alignItems:'center',gap:12,flexWrap:'wrap'}}>
+        <span style={{fontWeight:700,fontSize:13}}>🎄 Modo Navidad</span>
+        <Toggle on={navOn} onChange={()=>guardarNavidad(!navOn,navMsg,!navOn?'🎄 Modo Navidad ACTIVADO: el mensaje sale como sugerido en el chat':'Modo Navidad desactivado')}/>
+        {navOn&&<span style={{fontSize:12,fontWeight:700,color:'#b91c1c'}}>ACTIVO — en el chat sale el botón «🎄 Añadir felicitación de Navidad»</span>}
+      </div>
+      <div style={{marginTop:10}}>
+        <label className="field-label">Mensaje de Navidad (se añade al final de lo que estés escribiendo; no se envía solo)</label>
+        <textarea className="notes-area" rows={4} value={navMsg} onChange={e=>setNavMsg(e.target.value)} style={{width:'100%'}}
+          placeholder="Ej: ¡Felices fiestas de parte de todo el equipo de Anantara! Si buscas un regalo, tenemos tarjetas regalo…"/>
+        <div style={{display:'flex',gap:8,marginTop:6,alignItems:'center',flexWrap:'wrap'}}>
+          <Btn variant="ghost" onClick={()=>guardarNavidad(navOn,navMsg,'Mensaje de Navidad guardado')} disabled={navBusy}>{navBusy?'Guardando…':'Guardar mensaje'}</Btn>
         </div>
       </div>
     </div>
@@ -4415,6 +4449,7 @@ function BotCoach() {
   // Panel WhatsApp Web (etapa 1: capa de datos)
   const [conversations, setConversations] = useState([])
   const [selConvId, setSelConvId] = useState(null)
+  const navidad = useModoNavidad(sb)
   const [thread, setThread] = useState([])
   // "Nueva conversación": arrancar un chat con un paciente existente.
   const [newConvOpen, setNewConvOpen] = useState(false)
@@ -5605,11 +5640,15 @@ function BotCoach() {
 
             {/* Quick replies + input + acciones */}
             <div style={{borderTop:'1px solid var(--border)',background:'#fff',padding:'10px 14px'}}>
-              <div style={{display:'flex',gap:6,flexWrap:'wrap',marginBottom:8,alignItems:'center'}}>
-                {(selPending ? quickRepliesFor(selPending.category, { startsAt: selPending.context_snapshot?.future_appt?.starts_at || selPending.proposed_action?.starts_at || null }) : quickRepliesFor(null)).map((qr,i) => (
-                  <button key={i} onClick={()=>setDraft(qr)} style={{padding:'4px 10px',borderRadius:999,fontSize:11,border:'1px solid var(--stone)',background:'var(--cream)',cursor:'pointer'}}>{qr}</button>
-                ))}
-              </div>
+              {/* Sugeridos: solo el de Navidad cuando el modo está activo (18/12/2026). Se AÑADE
+                  detrás del borrador, no lo sustituye. */}
+              {sugeridosChat(navidad).length>0 && (
+                <div style={{display:'flex',gap:6,flexWrap:'wrap',marginBottom:8,alignItems:'center'}}>
+                  {sugeridosChat(navidad).map((qr,i) => (
+                    <button key={i} title={qr} onClick={()=>setDraft(d=>anadirAlBorrador(d,qr))} style={{padding:'4px 10px',borderRadius:999,fontSize:11,border:'1px solid var(--stone)',background:'var(--cream)',cursor:'pointer',maxWidth:'100%',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>🎄 Añadir felicitación de Navidad</button>
+                  ))}
+                </div>
+              )}
               {/* Aviso override: Marta cambió la acción propuesta por el bot.
                   Con `varias` no sale — la tarjeta de filas de abajo ya trae su
                   propio aviso por fila, y "el bot proponía varias" no dice nada útil. */}

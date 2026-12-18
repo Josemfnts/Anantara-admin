@@ -41,7 +41,8 @@ import { fClock, fDayLabel, madridDay } from '../lib/datetime.js'
 import { describeProposedAction, isDestructiveAction, actionLookupId } from '../lib/proposedAction.js'
 import { horaPropuestaOmitida } from '../lib/ajustesBot.js'
 import { esVarias, accionesDe, finalActionDe, reemplazarAccion, hayDestructivaMarcada, idsYaUsados } from '../lib/variasAcciones.js'
-import { quickRepliesFor } from '../lib/quickReplies.js'
+import { sugeridosChat, anadirAlBorrador } from '../lib/modoNavidad.js'
+import { useModoNavidad } from '../lib/useModoNavidad.js'
 import { ActionEditorModal } from './ActionEditorModal.jsx'
 import { conversationPayloadFor } from '../lib/newConversation.js'
 import { normBusqueda } from '../lib/busqueda.js'
@@ -156,6 +157,7 @@ function ErrorBanner({ text, onRetry }) {
 }
 
 export function BotMovil({ sb, botFetch }) {
+  const navidad = useModoNavidad(sb)
   // ─── Lista de chats ────────────────────────────────────────────────────
   const [conversations, setConversations] = useState([])
   const [loadingList, setLoadingList] = useState(true)
@@ -1268,20 +1270,22 @@ export function BotMovil({ sb, botFetch }) {
       }}>
         {actionError && <ErrorBanner text={actionError} />}
 
-        {/* Chips de respuesta rápida (src/lib/quickReplies.js), según la categoría de
-            la propuesta pendiente (genéricas si no hay). Sustituyen el texto de la
-            caja que esté activa en ese momento: borrador o mensaje libre. */}
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
-          {quickRepliesFor(pendingForSelected ? pendingForSelected.category : null, { startsAt: pendingForSelected?.context_snapshot?.future_appt?.starts_at || pendingForSelected?.proposed_action?.starts_at || null }).map((qr, i) => (
-            <button
-              key={i}
-              onClick={() => (showProposalBox ? setProposalDraft(qr) : setFreeText(qr))}
-              style={{ padding: '5px 10px', borderRadius: 999, fontSize: 12, border: '1px solid #cbd5c0', background: '#fff', color: '#33403a', cursor: 'pointer' }}
-            >
-              {qr}
-            </button>
-          ))}
-        </div>
+        {/* Sugeridos: solo el de Navidad con el modo activo (src/lib/modoNavidad.js). Se
+            AÑADE detrás del texto de la caja activa (borrador o mensaje libre). */}
+        {sugeridosChat(navidad).length > 0 && (
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+            {sugeridosChat(navidad).map((qr, i) => (
+              <button
+                key={i}
+                title={qr}
+                onClick={() => (showProposalBox ? setProposalDraft(d => anadirAlBorrador(d, qr)) : setFreeText(d => anadirAlBorrador(d, qr)))}
+                style={{ padding: '5px 10px', borderRadius: 999, fontSize: 12, border: '1px solid #cbd5c0', background: '#fff', color: '#33403a', cursor: 'pointer' }}
+              >
+                🎄 Añadir felicitación de Navidad
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Solo UNA caja de texto a la vez (problema 3): el borrador de la propuesta
             O el mensaje libre, nunca los dos juntos. */}
