@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/components/MensajeExtra.jsx"
+        ],
+        "createdAt": "2026-12-18T19:28:10.274Z",
+        "reason": "Claude: el recuadro del mensaje citado copia la convención de WhatsApp (barra lateral en la respuesta citada), que es la que Marta reconoce; es convención del dominio, no un adorno"
+      }
+    ]
+  }
+}
