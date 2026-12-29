@@ -39,12 +39,18 @@ const sb = createClient(
 // Ejemplo prod: https://bot-anantara.example.com
 // Ejemplo dev:  http://localhost:3002
 const BOT_URL = import.meta.env.VITE_BOT_URL || 'http://localhost:3002'
-const BOT_SECRET = import.meta.env.VITE_BOT_SECRET || ''
 
-// Wrapper de fetch al bot: añade base URL + header Authorization si hay secreto.
-function botFetch(path, init = {}) {
+// Quién llama se demuestra con la sesión de quien ha entrado, no con una clave: todo lo que va en este código lo puede
+// leer cualquiera (hasta el 29/12/2026 iba aquí la clave del bot). El bot comprueba que sea administrador.
+async function permisoBot() {
+  const { data } = await sb.auth.getSession()   // la renueva sola si ha caducado
+  return data.session ? { Authorization: 'Bearer ' + data.session.access_token } : {}
+}
+
+// Wrapper de fetch al bot: añade base URL + la sesión.
+async function botFetch(path, init = {}) {
   const headers = new Headers(init.headers || {})
-  if (BOT_SECRET) headers.set('Authorization', `Bearer ${BOT_SECRET}`)
+  for (const [k, v] of Object.entries(await permisoBot())) headers.set(k, v)
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
   return fetch(`${BOT_URL}${path}`, { ...init, headers })
 }
@@ -4424,10 +4430,9 @@ function Facturacion(){
 // manda acciones por HTTP (/send-validated, /reject-proposal, /send-message…).
 
 const BOT_HTTP_URL = (typeof window !== 'undefined' && window.localStorage?.getItem('bot_http_url')) || import.meta.env.VITE_BOT_URL || 'http://localhost:3002'
-const BOT_HTTP_SECRET = (typeof window !== 'undefined' && window.localStorage?.getItem('bot_http_secret')) || import.meta.env.VITE_BOT_SECRET || ''
-const botCoachHeaders = (extra = {}) => ({
+const botCoachHeaders = async (extra = {}) => ({
   'Content-Type': 'application/json',
-  ...(BOT_HTTP_SECRET ? { Authorization: `Bearer ${BOT_HTTP_SECRET}` } : {}),
+  ...(await permisoBot()),
   ...extra,
 })
 
@@ -4674,7 +4679,7 @@ function BotCoach() {
   }, [])
 
   const notifyBotRefresh = async () => {
-    try { await fetch(`${BOT_HTTP_URL}/training-mode-refresh`, { method:'POST', headers: botCoachHeaders() }) }
+    try { await fetch(`${BOT_HTTP_URL}/training-mode-refresh`, { method:'POST', headers: await botCoachHeaders() }) }
     catch (e) { console.warn('bot HTTP refresh fail:', e.message) }
   }
 
@@ -4974,7 +4979,7 @@ function BotCoach() {
     setSending(true)
     try {
       const resp = await fetch(`${BOT_HTTP_URL}/send-validated`, {
-        method:'POST', headers: botCoachHeaders(),
+        method:'POST', headers: await botCoachHeaders(),
         body: JSON.stringify({ review_id: selPending.id, verdict, final_text: draft.trim()||null, final_action: approveAction?finalAction:null, action_approved: approveAction, reviewed_by:'secretaria' }),
       })
       const out = await resp.json(); if (!out.ok) throw new Error(out.error||'fail')
@@ -4990,7 +4995,7 @@ function BotCoach() {
     setSending(true)
     try {
       const resp = await fetch(`${BOT_HTTP_URL}/reject-proposal`, {
-        method:'POST', headers: botCoachHeaders(),
+        method:'POST', headers: await botCoachHeaders(),
         body: JSON.stringify({ review_id: selPending.id, reviewed_by:'secretaria' }),
       })
       const out = await resp.json(); if (!out.ok) throw new Error(out.error||'fail')
@@ -5035,7 +5040,7 @@ function BotCoach() {
     try {
       // 1) Pausa 30 min
       const r1 = await fetch(`${BOT_HTTP_URL}/secretary-active`, {
-        method:'POST', headers: botCoachHeaders(),
+        method:'POST', headers: await botCoachHeaders(),
         body: JSON.stringify({ chat_id: chatId }),
       })
       if (!r1.ok) throw new Error('secretary-active no disponible')
@@ -5044,7 +5049,7 @@ function BotCoach() {
       let summary = ''
       try {
         const r2 = await fetch(`${BOT_HTTP_URL}/patient-pendings/clear`, {
-          method:'POST', headers: botCoachHeaders(),
+          method:'POST', headers: await botCoachHeaders(),
           body: JSON.stringify({ phone: phone9 }),
         })
         if (r2.ok) {
@@ -5181,7 +5186,7 @@ function BotCoach() {
       }
       const r = await fetch(`${BOT_HTTP_URL}/proposal-slot-options`, {
         method: 'POST',
-        headers: botCoachHeaders(),
+        headers: await botCoachHeaders(),
         body: JSON.stringify(body),
       })
       let data
@@ -5214,7 +5219,7 @@ function BotCoach() {
     try {
       const r = await fetch(`${BOT_HTTP_URL}/preview-proposal-slot`, {
         method: 'POST',
-        headers: botCoachHeaders(),
+        headers: await botCoachHeaders(),
         body: JSON.stringify(body),
       })
       let data
@@ -5248,7 +5253,7 @@ function BotCoach() {
   const loadPendings = async () => {
     setPendingsLoading(true)
     try {
-      const r = await fetch(`${BOT_HTTP_URL}/pending-processes`, { headers: botCoachHeaders() })
+      const r = await fetch(`${BOT_HTTP_URL}/pending-processes`, { headers: await botCoachHeaders() })
       if (!r.ok) throw new Error('endpoint no disponible')
       const data = await r.json()
       setPendingsData(data)
@@ -5268,7 +5273,7 @@ function BotCoach() {
   const deleteOnePending = async (table, id) => {
     try {
       const r = await fetch(`${BOT_HTTP_URL}/pending-processes/delete-one`, {
-        method:'POST', headers: botCoachHeaders(),
+        method:'POST', headers: await botCoachHeaders(),
         body: JSON.stringify({ table, id }),
       })
       const data = await r.json().catch(() => ({}))
